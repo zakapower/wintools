@@ -19,7 +19,13 @@ type Props = {
   'aria-label'?: string
 }
 
-type MenuBox = { top: number; left: number; width: number }
+type MenuBox = {
+  top?: number
+  bottom?: number
+  left: number
+  width: number
+  maxHeight: number
+}
 
 export function FieldSelect({
   value,
@@ -32,6 +38,7 @@ export function FieldSelect({
   const [mounted, setMounted] = useState(false)
   const menuId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLUListElement>(null)
   const selected = options.find((o) => o.value === value) ?? options[0]
 
@@ -46,20 +53,36 @@ export function FieldSelect({
     }
 
     function place() {
-      const trigger = rootRef.current?.querySelector('.select__trigger')
-      if (!(trigger instanceof HTMLElement)) return
+      const trigger = triggerRef.current
+      if (!trigger) return
       const r = trigger.getBoundingClientRect()
-      setBox({
-        top: Math.round(r.bottom + 2),
-        left: Math.round(r.left),
-        width: Math.round(r.width),
-      })
+      const gap = 4
+      const margin = 8
+      const spaceBelow = window.innerHeight - r.bottom - gap - margin
+      const spaceAbove = r.top - gap - margin
+      const estimatedH = Math.min(options.length * 48 + 16, 320)
+      const openAbove = spaceBelow < estimatedH && spaceAbove > spaceBelow
+      setBox(
+        openAbove
+          ? {
+              bottom: Math.round(window.innerHeight - r.top + gap),
+              left: Math.round(r.left),
+              width: Math.round(r.width),
+              maxHeight: Math.max(120, Math.floor(spaceAbove)),
+            }
+          : {
+              top: Math.round(r.bottom + gap),
+              left: Math.round(r.left),
+              width: Math.round(r.width),
+              maxHeight: Math.max(120, Math.floor(spaceBelow)),
+            },
+      )
     }
 
     place()
     window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)
-  }, [open])
+  }, [open, options.length])
 
   useEffect(() => {
     if (!open) return
@@ -70,9 +93,44 @@ export function FieldSelect({
       setOpen(false)
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setOpen(false)
+        triggerRef.current?.focus()
+        return
+      }
+      if (!menuRef.current) return
+      const buttons = Array.from(
+        menuRef.current.querySelectorAll<HTMLButtonElement>('button[role="option"]'),
+      )
+      if (!buttons.length) return
+      const currentIdx = buttons.indexOf(
+        document.activeElement as HTMLButtonElement,
+      )
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        const next = currentIdx < 0 ? 0 : (currentIdx + 1) % buttons.length
+        buttons[next]?.focus()
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        const next =
+          currentIdx <= 0 ? buttons.length - 1 : currentIdx - 1
+        buttons[next]?.focus()
+      } else if (e.key === 'Home') {
+        e.preventDefault()
+        buttons[0]?.focus()
+      } else if (e.key === 'End') {
+        e.preventDefault()
+        buttons[buttons.length - 1]?.focus()
+      }
     }
-    function onScroll() {
+    function onScroll(e: Event) {
+      if (
+        e.target instanceof Node &&
+        menuRef.current?.contains(e.target)
+      ) {
+        return
+      }
       setOpen(false)
     }
 
@@ -96,8 +154,11 @@ export function FieldSelect({
             role="listbox"
             style={{
               top: box.top,
+              bottom: box.bottom,
               left: box.left,
               width: box.width,
+              maxHeight: box.maxHeight,
+              overflowY: 'auto',
             }}
           >
             {options.map((opt) => {
@@ -112,6 +173,7 @@ export function FieldSelect({
                     onClick={() => {
                       onChange(opt.value)
                       setOpen(false)
+                      triggerRef.current?.focus()
                     }}
                   >
                     {opt.label}
@@ -127,6 +189,7 @@ export function FieldSelect({
   return (
     <div className={`select${open ? ' select--open' : ''}`} ref={rootRef}>
       <button
+        ref={triggerRef}
         type="button"
         className="select__trigger"
         aria-expanded={open}

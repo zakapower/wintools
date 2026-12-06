@@ -115,10 +115,15 @@ function psQuoteList(values: string[]): string {
 
 /** PowerShell debloat helper + removal calls for FirstLogon. */
 export function buildDebloatLines(cfg: UnattendConfig): string[] {
-  const keep = new Set(cfg.keepApps)
+  const keep = new Set(Array.isArray(cfg.keepApps) ? cfg.keepApps : [])
+  const keptPrimaryIds = new Set(
+    BLOAT_PACKAGES.filter((p) => keep.has(p.removeUnless)).map((p) => p.ids[0]),
+  )
   const removeIds = [
     ...new Set(
-      BLOAT_PACKAGES.filter((p) => !keep.has(p.removeUnless)).flatMap((p) => p.ids),
+      BLOAT_PACKAGES.filter((p) => !keep.has(p.removeUnless))
+        .flatMap((p) => p.ids)
+        .filter((id) => !keptPrimaryIds.has(id)),
     ),
   ]
 
@@ -128,10 +133,11 @@ export function buildDebloatLines(cfg: UnattendConfig): string[] {
   ]
 
   if (removeIds.length) {
-    lines.push(`Remove-WtApp @(${psQuoteList(removeIds)})`)
-    lines.push(`Remove-WtApp @(${psQuoteList(removeIds)})`)
+    lines.push(`$wt=@(${psQuoteList(removeIds)})`)
+    lines.push('Remove-WtApp $wt')
+    lines.push('Remove-WtApp $wt')
     lines.push(
-      `$wt=@(${psQuoteList(removeIds)}); Get-AppxProvisionedPackage -Online | Where-Object { $n=$_.DisplayName; $wt | Where-Object { $n -like ($_ + "*") } } | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue`,
+      `Get-AppxProvisionedPackage -Online | Where-Object { $n=$_.DisplayName; $wt | Where-Object { $n -like ($_ + "*") } } | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue`,
     )
   }
 

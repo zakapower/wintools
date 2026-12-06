@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --font: var(--font-sans), 'Segoe UI', sans-serif;
   --font-display: var(--font-display-face), Georgia, serif;
   --max: 72rem;
@@ -16,6 +17,7 @@
 }
 
 :root[data-theme='dark'] {
+  color-scheme: dark;
   --bg: #0f1218;
   --wash: #1a2233;
   --surface: #151a24;
@@ -53,7 +55,6 @@ input[type='number']::-webkit-inner-spin-button {
 }
 
 html {
-  color-scheme: light dark;
   scroll-behavior: auto;
   font-family: var(--font);
   overflow-y: auto;
@@ -94,6 +95,7 @@ a {
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
+textarea:focus-visible,
 select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;

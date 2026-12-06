@@ -16,11 +16,14 @@ export function Header() {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuId = useId()
 
-  function navClass(href: string, end = false) {
-    const active = end
+  function isNavActive(href: string, end = false) {
+    return end
       ? pathname === href
       : pathname === href || pathname.startsWith(`${href}/`)
-    return active ? 'active' : undefined
+  }
+
+  function navClass(href: string, end = false) {
+    return isNavActive(href, end) ? 'active' : undefined
   }
 
   useEffect(() => {
@@ -94,13 +97,25 @@ export function Header() {
           </Link>
 
           <nav className="site-nav" aria-label={t('Меню', 'Menu')}>
-            <Link href="/" className={navClass('/', true)}>
+            <Link
+              href="/"
+              className={navClass('/', true)}
+              aria-current={isNavActive('/', true) ? 'page' : undefined}
+            >
               {t('Генератор', 'Generator')}
             </Link>
-            <Link href="/guide" className={navClass('/guide')}>
+            <Link
+              href="/guide"
+              className={navClass('/guide')}
+              aria-current={isNavActive('/guide') ? 'page' : undefined}
+            >
               {t('Инструкция', 'Guide')}
             </Link>
-            <Link href="/about" className={navClass('/about')}>
+            <Link
+              href="/about"
+              className={navClass('/about')}
+              aria-current={isNavActive('/about') ? 'page' : undefined}
+            >
               {t('О проекте', 'About')}
             </Link>
           </nav>

@@ -7,7 +7,8 @@ test('buildDebloatLines includes Remove-WtApp helper and triple pass', () => {
   const lines = buildDebloatLines(defaultConfig)
   const script = lines.join('\n')
   assert.match(script, /function Remove-WtApp/)
-  assert.equal((script.match(/Remove-WtApp @/g) ?? []).length, 2)
+  assert.match(script, /\$wt=@\(/)
+  assert.equal((script.match(/Remove-WtApp \$wt/g) ?? []).length, 2)
   assert.match(script, /Get-AppxProvisionedPackage -Online \| Where-Object/)
 })
 
@@ -51,4 +52,16 @@ test('BLOAT_PACKAGES uses ids arrays with aliases', () => {
   assert.ok(teams)
   assert.ok(teams!.ids.includes('MSTeams'))
   assert.ok(teams!.ids.includes('MicrosoftTeams'))
+})
+
+test('buildDebloatLines protects kept primary package id when overlapping alias is unchecked', () => {
+  const lines = buildDebloatLines({
+    ...defaultConfig,
+    keepApps: [...defaultConfig.keepApps, 'mSTeams', 'news'],
+  })
+  const script = lines.join('\n')
+  assert.doesNotMatch(script, /'MSTeams'/)
+  assert.match(script, /'MicrosoftTeams'/)
+  assert.doesNotMatch(script, /'Microsoft\.News'/)
+  assert.match(script, /'Microsoft\.BingNews'/)
 })

@@ -17,11 +17,18 @@ function headerOffset() {
   const scope =
     document.querySelector('.generator') ?? document.documentElement
   const styles = getComputedStyle(scope)
-  const headerRaw = getComputedStyle(document.documentElement)
-    .getPropertyValue('--header-h')
-    .trim()
-  const headerParsed = Number.parseFloat(headerRaw)
-  const header = Number.isFinite(headerParsed) ? headerParsed : 56
+  const headerEl = document.querySelector('.site-header')
+  let header = 56
+  if (headerEl instanceof HTMLElement) {
+    const measured = headerEl.getBoundingClientRect().height
+    if (measured > 0) header = measured
+  } else {
+    const headerRaw = getComputedStyle(document.documentElement)
+      .getPropertyValue('--header-h')
+      .trim()
+    const headerParsed = Number.parseFloat(headerRaw)
+    if (Number.isFinite(headerParsed)) header = headerParsed
+  }
   const stickyNav = styles.getPropertyValue('--side-nav-sticky-h').trim()
   const nav = Number.parseFloat(stickyNav)
   const navH = Number.isFinite(nav) ? nav : 0
@@ -181,6 +188,7 @@ export function SideNav({ sectionIds = DEFAULT_SECTION_IDS }: Props) {
                   else linkRefs.current.delete(s.id)
                 }}
                 href={`#${s.id}`}
+                aria-current={activeId === s.id ? 'location' : undefined}
                 className={
                   activeId === s.id
                     ? 'side-nav__link side-nav__link--active'

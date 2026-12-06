@@ -1,7 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Check, Download, RotateCcw, Trash2, Upload } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
@@ -61,12 +60,24 @@ export function Generator() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [flashId, setFlashId] = useState<string | null>(null)
   const flashTimer = useRef<number | null>(null)
+  const focusTimer = useRef<number | null>(null)
   const [resetDone, setResetDone] = useState(false)
   const [resetSpinning, setResetSpinning] = useState(false)
   const [resetTick, setResetTick] = useState(0)
   const resetTimer = useRef<number | null>(null)
   const resetSpinTimer = useRef<number | null>(null)
   const clientErrors = useMemo(() => validateConfig(cfg, lang), [cfg, lang])
+  const keepAppsSet = useMemo(() => new Set(cfg.keepApps), [cfg.keepApps])
+  const installAppsSet = useMemo(() => new Set(cfg.installApps), [cfg.installApps])
+
+  useEffect(() => {
+    return () => {
+      if (flashTimer.current != null) window.clearTimeout(flashTimer.current)
+      if (focusTimer.current != null) window.clearTimeout(focusTimer.current)
+      if (resetTimer.current != null) window.clearTimeout(resetTimer.current)
+      if (resetSpinTimer.current != null) window.clearTimeout(resetSpinTimer.current)
+    }
+  }, [])
 
   const languageOptions = [
     { value: 'ru-RU', label: t('Русский (ru-RU)', 'Russian (ru-RU)') },
@@ -79,10 +90,17 @@ export function Generator() {
     { value: 'Pacific Standard Time', label: 'Pacific (US)' },
   ]
 
-  const editionOptions = [
-    { value: 'Pro', label: 'Windows 11 Pro' },
-    { value: 'Home', label: 'Windows 11 Home' },
-  ]
+  const editionOptions =
+    cfg.edition === 'Enterprise'
+      ? [
+          { value: 'Pro', label: 'Windows 11 Pro' },
+          { value: 'Home', label: 'Windows 11 Home' },
+          { value: 'Enterprise', label: 'Windows 11 Enterprise' },
+        ]
+      : [
+          { value: 'Pro', label: 'Windows 11 Pro' },
+          { value: 'Home', label: 'Windows 11 Home' },
+        ]
 
   const keyboardOptions = [
     { value: 'ru', label: t('Русская', 'Russian') },
@@ -222,7 +240,11 @@ export function Generator() {
         : el.querySelector<HTMLElement>(
             'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), .select__trigger, button:not([disabled]), [tabindex]:not([tabindex="-1"])',
           )
-    window.setTimeout(() => focusable?.focus({ preventScroll: true }), 350)
+    if (focusTimer.current != null) window.clearTimeout(focusTimer.current)
+    focusTimer.current = window.setTimeout(() => {
+      focusable?.focus({ preventScroll: true })
+      focusTimer.current = null
+    }, 350)
   }
 
   function flashClass(id: string) {
@@ -333,10 +355,8 @@ export function Generator() {
   }
 
   async function download() {
-    flushSync(() => {
-      const active = document.activeElement
-      if (active instanceof HTMLElement) active.blur()
-    })
+    const active = document.activeElement
+    if (active instanceof HTMLElement) active.blur()
     const latest = cfgRef.current
     const errs = validateConfig(latest, lang)
     if (errs.length) {
@@ -357,7 +377,7 @@ export function Generator() {
       a.href = url
       a.download = 'autounattend.xml'
       a.click()
-      URL.revokeObjectURL(url)
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (e) {
       setError(
         e instanceof Error
@@ -514,7 +534,7 @@ export function Generator() {
 
         <section id="edition" className="block">
           <h2 className="block__title">{t('Редакция и ключ', 'Edition & key')}</h2>
-          <div className="field">
+          <div id="field-edition" className={`field${flashClass('field-edition')}`}>
             <span className="field__label">{t('Редакция', 'Edition')}</span>
             <FieldSelect
               aria-label={t('Редакция', 'Edition')}
@@ -931,7 +951,7 @@ export function Generator() {
               >
                 <input
                   type="checkbox"
-                  checked={cfg.keepApps.includes(app.id)}
+                  checked={keepAppsSet.has(app.id)}
                   disabled={app.locked}
                   onChange={() => toggleKeep(app.id)}
                 />
@@ -1038,7 +1058,7 @@ export function Generator() {
               <label key={app.id} className="choice">
                 <input
                   type="checkbox"
-                  checked={cfg.installApps.includes(app.id)}
+                  checked={installAppsSet.has(app.id)}
                   onChange={() => toggleInstall(app.id)}
                 />
                 <span className="choice__mark" aria-hidden />
@@ -1666,7 +1686,11 @@ export function Generator() {
                 </div>
                 <div className="summary__row">
                   <dt>{t('Автологин', 'Auto logon')}</dt>
-                  <dd>{t('Один раз после установки', 'Once after setup')}</dd>
+                  <dd>
+                    {cfg.autoLogon !== false
+                      ? t('Один раз после установки', 'Once after setup')
+                      : t('Отключён', 'Disabled')}
+                  </dd>
                 </div>
               </dl>
             </section>
@@ -1795,8 +1819,8 @@ export function Generator() {
           </div>
           {clientErrors.length > 0 ? (
             <ul className="form-error" role="alert">
-              {clientErrors.map((err) => (
-                <li key={err.targetId}>
+              {clientErrors.map((err, i) => (
+                <li key={`${err.targetId}-${i}`}>
                   <button
                     type="button"
                     className="form-error__link"

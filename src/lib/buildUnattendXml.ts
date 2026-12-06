@@ -19,7 +19,7 @@ const EDITION_NAME: Record<UnattendConfig['edition'], string> = {
 }
 
 function esc(s: string): string {
-  return s
+  return String(s ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -31,7 +31,8 @@ function uiLanguage(cfg: UnattendConfig): string {
 }
 
 function inputLocale(cfg: UnattendConfig): string {
-  const locales = cfg.keyboards.map((k) =>
+  const keyboards = Array.isArray(cfg.keyboards) ? cfg.keyboards : []
+  const locales = keyboards.map((k) =>
     k === 'ru' ? '0419:00000419' : '0409:00000409',
   )
   return locales.join(';') || '0419:00000419'
@@ -264,7 +265,7 @@ function bloatScript(cfg: UnattendConfig): string {
     )
   }
   if (cfg.highPerformance) {
-    lines.push('powercfg /setactive SCHEME_MAX')
+    lines.push('powercfg /setactive SCHEME_MIN')
   }
   if (cfg.disableBitLocker) {
     lines.push(
@@ -272,8 +273,9 @@ function bloatScript(cfg: UnattendConfig): string {
     )
   }
 
+  const installApps = Array.isArray(cfg.installApps) ? cfg.installApps : []
   const toInstall = INSTALL_APP_CATALOG.filter((a) =>
-    cfg.installApps.includes(a.id),
+    installApps.includes(a.id),
   )
   const wingetIds: string[] = []
   for (const a of toInstall) {
@@ -281,18 +283,20 @@ function bloatScript(cfg: UnattendConfig): string {
     if (a.id === 'vcredist') wingetIds.push(VCREDIST_X86_WINGET_ID)
   }
   if (wingetIds.length) {
-    const drive = (cfg.installDrive || 'C').toUpperCase().slice(0, 1)
+    const rawDrive = (cfg.installDrive || 'C').toUpperCase().slice(0, 1)
+    const drive = /^[A-Z]$/.test(rawDrive) ? rawDrive : 'C'
     const locationArg =
-      drive && drive !== 'C' ? ` --location "${drive}:\\Apps"` : ''
+      drive !== 'C' ? ` --location "${drive}:\\Apps"` : ''
+    const quotedIds = wingetIds
+      .map((id) => `'${id.replace(/'/g, "''")}'`)
+      .join(',')
     const wingetLines = [
       '$ErrorActionPreference = "SilentlyContinue"',
       '$deadline=(Get-Date).AddMinutes(30)',
       'while((Get-Date) -lt $deadline){ if(Test-Connection 1.1.1.1 -Count 1 -Quiet -ErrorAction SilentlyContinue){ break }; Start-Sleep 5 }',
       '$env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")',
-      ...wingetIds.map(
-        (id) =>
-          `winget install -e --id ${id} --accept-package-agreements --accept-source-agreements --disable-interactivity${locationArg}`,
-      ),
+      `$ids=@(${quotedIds})`,
+      `foreach($id in $ids){ winget install -e --id $id --accept-package-agreements --accept-source-agreements --disable-interactivity${locationArg} }`,
       'Unregister-ScheduledTask -TaskName WinToolsApps -Confirm:$false -ErrorAction SilentlyContinue',
     ]
     const wingetLiteral = wingetLines
@@ -300,8 +304,8 @@ function bloatScript(cfg: UnattendConfig): string {
       .join(',')
     lines.push(
       `$wt=Join-Path $env:TEMP 'wintools-winget.ps1'; Set-Content -Path $wt -Encoding UTF8 -Value @(${wingetLiteral})`,
-      `$wa=New-ScheduledTaskAction -Execute powershell.exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',$wt); $wtg=New-ScheduledTaskTrigger -AtLogOn; Register-ScheduledTask -TaskName WinToolsApps -Action $wa -Trigger $wtg -Force | Out-Null`,
-      `Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$wt)`,
+      `$wa=New-ScheduledTaskAction -Execute powershell.exe -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $wt + '"'); $wtg=New-ScheduledTaskTrigger -AtLogOn; Register-ScheduledTask -TaskName WinToolsApps -Action $wa -Trigger $wtg -Force | Out-Null`,
+      `Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $wt + '"'))`,
     )
   }
 
@@ -533,8 +537,25 @@ export function validateConfig(
       }
     }
   }
-  if (cfg.installApps.length > 0) {
-    const drive = (cfg.installDrive || 'C').toUpperCase()
+  if (cfg.language !== 'ru-RU' && cfg.language !== 'en-US') {
+    errors.push({
+      message: t('Некорректный язык Windows', 'Invalid Windows language'),
+      targetId: 'language',
+    })
+  }
+  if (cfg.diskMode !== 'interactive' && cfg.diskMode !== 'wipe0') {
+    errors.push({
+      message: t('Некорректный режим диска', 'Invalid disk mode'),
+      targetId: 'disk',
+    })
+  }
+  const installApps = Array.isArray(cfg.installApps) ? cfg.installApps : []
+  if (installApps.length > 0) {
+    const drive = (
+      typeof cfg.installDrive === 'string' ? cfg.installDrive : 'C'
+    )
+      .trim()
+      .toUpperCase()
     if (!/^[A-Z]$/.test(drive)) {
       errors.push({
         message: t(
@@ -545,7 +566,11 @@ export function validateConfig(
       })
     } else if (cfg.diskMode === 'wipe0') {
       const letters = new Set(
-        cfg.volumes.map((v) => v.letter.toUpperCase().slice(0, 1)),
+        (Array.isArray(cfg.volumes) ? cfg.volumes : []).map((v) =>
+          String(v?.letter ?? '')
+            .toUpperCase()
+            .slice(0, 1),
+        ),
       )
       if (!letters.has(drive)) {
         errors.push({
@@ -558,7 +583,9 @@ export function validateConfig(
       }
     }
   }
-  if (cfg.productKeyMode === 'custom' && cfg.productKeyCustom.trim().length < 5) {
+  const productKeyCustom =
+    typeof cfg.productKeyCustom === 'string' ? cfg.productKeyCustom : ''
+  if (cfg.productKeyMode === 'custom' && productKeyCustom.trim().length < 5) {
     errors.push({
       message: t(
         'Укажите ключ продукта или выберите другой режим',
@@ -575,8 +602,14 @@ export function validateConfig(
       ),
       targetId: 'field-edition',
     })
+  } else if (cfg.edition !== 'Pro' && cfg.edition !== 'Home') {
+    errors.push({
+      message: t('Некорректная редакция Windows', 'Invalid Windows edition'),
+      targetId: 'field-edition',
+    })
   }
-  if (!cfg.keyboards.length) {
+  const keyboards = Array.isArray(cfg.keyboards) ? cfg.keyboards : []
+  if (!keyboards.length) {
     errors.push({
       message: t('Нужна хотя бы одна раскладка', 'At least one keyboard layout'),
       targetId: 'field-keyboards',
@@ -588,7 +621,8 @@ export function validateConfig(
 export function buildUnattendXml(cfg: UnattendConfig): string {
   const lang = uiLanguage(cfg)
   const locale = inputLocale(cfg)
-  const pass = esc(cfg.password)
+  const password = typeof cfg.password === 'string' ? cfg.password : ''
+  const pass = esc(password)
   const user = esc(cfg.userName.trim())
   const privacyOobe =
     cfg.expressPrivacy === 'disable-all'

@@ -9,7 +9,7 @@ export const metadata = {
 
 export default function OfflinePage() {
   return (
-    <main
+    <section
       style={{
         maxWidth: '28rem',
         margin: '4rem auto',
@@ -28,6 +28,6 @@ export default function OfflinePage() {
           WinTools
         </Link>
       </p>
-    </main>
+    </section>
   )
 }

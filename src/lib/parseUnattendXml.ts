@@ -46,10 +46,20 @@ function firstTag(xml: string, name: string): TagMatch | null {
   return m ? { attrs: m[1] ?? '', inner: m[2] ?? '' } : null
 }
 
+function unescapeXml(s: string): string {
+  return s
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+}
+
 function textOf(xml: string, name: string): string {
   const t = firstTag(xml, name)
   if (!t) return ''
-  return t.inner.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim()
+  const raw = t.inner.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim()
+  return unescapeXml(raw)
 }
 
 function attr(attrs: string, name: string): string {
@@ -63,10 +73,6 @@ function decodePeInstallScriptFromXml(xml: string): string | null {
     const desc = textOf(cmd.inner, 'Description')
     if (!/^WinTools PE stage \d+$/.test(desc)) continue
     const path = textOf(cmd.inner, 'Path')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
     const m = /\(echo ([A-Za-z0-9+/=]+)\)/.exec(path)
     if (m?.[1]) chunks.push(m[1])
   }
@@ -105,9 +111,10 @@ function decodeEncodedCommand(cmd: string): string | null {
 function parseKeepAppsFromScript(script: string): KeepAppId[] {
   const removed = new Set<string>()
   for (const pkg of BLOAT_PACKAGES) {
-    const hit = pkg.ids.some(
-      (id) => script.includes(`"${id}"`) || script.includes(`'${id}'`),
-    )
+    const primary = pkg.ids[0]
+    const hit =
+      primary != null &&
+      (script.includes(`"${primary}"`) || script.includes(`'${primary}'`))
     if (hit) removed.add(pkg.removeUnless)
   }
   const keep = ALL_KEEP_APPS.filter((id) => {
@@ -278,11 +285,12 @@ export function parseUnattendXml(
       productKey = productKeyTag.inner.replace(/<[^>]+>/g, '').trim()
     }
   }
-  if (!productKey || GENERIC_KEYS[productKey]) {
+  const normalizedKey = productKey.toUpperCase()
+  if (!productKey || GENERIC_KEYS[normalizedKey]) {
     cfg.productKeyMode = 'none'
     cfg.productKeyCustom = ''
-    if (productKey && GENERIC_KEYS[productKey]) {
-      cfg.edition = GENERIC_KEYS[productKey]
+    if (productKey && GENERIC_KEYS[normalizedKey]) {
+      cfg.edition = GENERIC_KEYS[normalizedKey]
     }
   } else {
     cfg.productKeyMode = 'custom'
@@ -297,13 +305,7 @@ export function parseUnattendXml(
   const peDiskScript = peStage
     ? decodePeInstallScriptFromXml(trimmed)
     : peDiskCmd
-      ? decodeEncodedCommand(
-          textOf(peDiskCmd.inner, 'Path')
-            .replace(/&amp;/g, '&')
-            .replace(/&lt;/g, '<')
-            .replace(/&gt;/g, '>')
-            .replace(/&quot;/g, '"'),
-        )
+      ? decodeEncodedCommand(textOf(peDiskCmd.inner, 'Path'))
       : null
   if (peDiskScript && /WINTOOLS_VOLUMES=/.test(peDiskScript)) {
     cfg.diskMode = 'wipe0'
@@ -316,6 +318,7 @@ export function parseUnattendXml(
       if (mapped) cfg.edition = mapped
     }
   } else if (/<(?:[\w.-]+:)?WillWipeDisk\b/i.test(trimmed)) {
+    cfg.diskMode = 'wipe0'
     const creates = allTags(trimmed, 'CreatePartition')
     const modifies = allTags(trimmed, 'ModifyPartition')
     const byPartId = new Map(
@@ -378,7 +381,10 @@ export function parseUnattendXml(
     cfg.extraUserAdmin = /administrators/i.test(textOf(extra.inner, 'Group'))
   }
 
-  cfg.autoLogon = true
+  const autoLogonTag = firstTag(trimmed, 'AutoLogon')
+  cfg.autoLogon = Boolean(
+    autoLogonTag && !/^false$/i.test(textOf(autoLogonTag.inner, 'Enabled')),
+  )
 
   const protect = textOf(trimmed, 'ProtectYourPC')
   cfg.expressPrivacy = protect === '3' ? 'disable-all' : 'default'
@@ -386,10 +392,6 @@ export function parseUnattendXml(
   const cmd = firstTag(trimmed, 'SynchronousCommand')
   if (cmd) {
     const cmdLine = textOf(cmd.inner, 'CommandLine')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
     const script = decodeEncodedCommand(cmdLine)
     if (!script) {
       return {
@@ -432,7 +434,10 @@ export function parseUnattendXml(
     cfg.disableStartAds = /Start_IrisRecommendations|SystemPaneSuggestionsEnabled/.test(
       script,
     )
-    cfg.highPerformance = /powercfg \/setactive SCHEME_MAX/i.test(script)
+    cfg.highPerformance =
+      /powercfg \/setactive (?:SCHEME_MIN|8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c|SCHEME_MAX)/i.test(
+        script,
+      )
     cfg.disableBitLocker = /PreventDeviceEncryption/.test(script)
   }
 

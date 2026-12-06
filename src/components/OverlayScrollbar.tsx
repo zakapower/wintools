@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
 import './OverlayScrollbar.css'
 
 const HIDE_DELAY_MS = 900
@@ -9,6 +10,7 @@ const EDGE = 2
 const SIZE_EPS = 8
 
 export function OverlayScrollbar() {
+  const pathname = usePathname()
   const [needed, setNeeded] = useState(false)
   const railRef = useRef<HTMLDivElement>(null)
   const thumbRef = useRef<HTMLButtonElement>(null)
@@ -168,6 +170,7 @@ export function OverlayScrollbar() {
     window.addEventListener('resize', onResize, { passive: true })
     const ro = new ResizeObserver(onResize)
     ro.observe(document.documentElement)
+    ro.observe(document.body)
     const headerEl = document.querySelector('.site-header')
     if (headerEl) ro.observe(headerEl)
 
@@ -179,7 +182,7 @@ export function OverlayScrollbar() {
       window.cancelAnimationFrame(resizeRaf.current)
       window.clearTimeout(hideTimer.current)
     }
-  }, [])
+  }, [pathname])
 
   useEffect(() => {
     if (!needed) return
@@ -252,6 +255,8 @@ export function OverlayScrollbar() {
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
     return () => {
+      drag.current = null
+      document.body.classList.remove('is-overlay-dragging')
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)

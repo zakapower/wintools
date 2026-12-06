@@ -13,10 +13,13 @@ test('buildPeInstallScript finds image, applies to W:, copies unattend', () => {
     ],
   })
   assert.match(script, /WINTOOLS_PE_INSTALL=1/)
+  assert.match(script, /\$r=\[char\]\$d\+':\\'/)
   assert.match(script, /install\.wim/)
   assert.match(script, /autounattend\.xml/)
   assert.match(script, /\$ename='Windows 11 Pro'/)
   assert.match(script, /\/Apply-Image/)
+  assert.match(script, /\/Name:"'\+\$ename\+'"/)
+  assert.match(script, /label=`"\$n`"/)
   assert.match(script, /\/ApplyDir:W:\\/)
   assert.match(script, /bcdboot\.exe/)
   assert.match(script, /assign letter=S/)
@@ -27,7 +30,7 @@ test('buildPeInstallScript finds image, applies to W:, copies unattend', () => {
   assert.doesNotMatch(script, /select disk 0/)
 })
 
-test('buildPeInstallRunCommands keeps each RunSynchronous path short', () => {
+test('buildPeInstallRunCommands keeps each RunSynchronous path short and writes UTF-8 BOM', () => {
   const cmds = buildPeInstallRunCommands({
     ...defaultConfig,
     volumes: [
@@ -37,6 +40,10 @@ test('buildPeInstallRunCommands keeps each RunSynchronous path short', () => {
   })
   assert.ok(cmds.length > 4)
   assert.equal(cmds[cmds.length - 1]?.desc, 'WinTools PE install')
+  const decodeCmd = cmds.find((c) => c.desc === 'WinTools PE stage decode')
+  assert.ok(decodeCmd)
+  assert.match(decodeCmd!.path, /WriteAllText/)
+  assert.match(decodeCmd!.path, /Text\.Encoding\]::UTF8/)
   for (const cmd of cmds) {
     assert.ok(cmd.path.length < 8000, `${cmd.desc}: ${cmd.path.length} chars`)
   }

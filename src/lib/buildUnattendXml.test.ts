@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { defaultConfig } from './defaults.ts'
 import { buildUnattendXml, validateConfig } from './buildUnattendXml.ts'
+import { INSTALL_APP_CATALOG } from './installApps.ts'
 import { buildPeInstallScript } from './peInstallScript.ts'
 
 const sampleConfig = {
@@ -214,11 +215,60 @@ test('tweaks and vcredist appear in FirstLogon script', () => {
   assert.match(script, /TurnOffWindowsCopilot/)
   assert.match(script, /DisableAIDataAnalysis/)
   assert.match(script, /Start_IrisRecommendations/)
-  assert.match(script, /SCHEME_MAX/)
+  assert.match(script, /SCHEME_MIN/)
+  assert.doesNotMatch(script, /SCHEME_MAX/)
+  assert.match(script, /New-ScheduledTaskAction -Execute powershell\.exe -Argument /)
+  assert.doesNotMatch(script, /New-ScheduledTaskAction[^;]*-ArgumentList/)
   assert.match(script, /PreventDeviceEncryption/)
   assert.match(script, /Microsoft\.VCRedist\.2015\+\.x64/)
   assert.match(script, /Microsoft\.VCRedist\.2015\+\.x86/)
   assert.match(script, /WinToolsApps/)
   assert.match(script, /Test-Connection/)
   assert.match(script, /Start-Process explorer\.exe/)
+})
+
+test('FirstLogon CommandLine stays under Windows 32767 char limit even with all apps and tweaks', () => {
+  const xml = buildUnattendXml({
+    ...sampleConfig,
+    keepApps: [],
+    installApps: INSTALL_APP_CATALOG.map((a) => a.id),
+    installDrive: 'D',
+    disableWidgets: true,
+    disableConsumerFeatures: true,
+    showFileExtensions: true,
+    showHiddenFiles: true,
+    taskbarSearchHidden: true,
+    taskbarAlignLeft: true,
+    taskbarHideTaskView: true,
+    taskbarHideChat: true,
+    taskbarHideWidgets: true,
+    taskbarShowSeconds: true,
+    taskbarEndTask: true,
+    disableOneDrive: true,
+    disableHibernation: true,
+    disableGameDvr: true,
+    enableLongPaths: true,
+    numLockOn: true,
+    disableTelemetry: true,
+    darkTheme: true,
+    classicContextMenu: true,
+    disableCopilot: true,
+    disableRecall: true,
+    disableStartAds: true,
+    highPerformance: true,
+    disableBitLocker: true,
+  })
+  const cmds = [...xml.matchAll(/<CommandLine>([\s\S]*?)<\/CommandLine>/g)]
+  assert.ok(cmds.length > 0)
+  for (const m of cmds) {
+    assert.ok(
+      m[1].length < 32000,
+      `CommandLine length ${m[1].length} exceeds safe Windows CreateProcess limit`,
+    )
+  }
+})
+
+test('validateConfig handles malformed partial objects without throwing', () => {
+  const errors = validateConfig({} as typeof defaultConfig, 'en')
+  assert.ok(errors.length > 0)
 })

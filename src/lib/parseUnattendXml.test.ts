@@ -200,3 +200,66 @@ test('parseUnattendXml accepts a standard Users account', () => {
   if (!result.ok) return
   assert.equal(result.config.primaryUserAdmin, false)
 })
+
+test('parseUnattendXml unescapes XML entities in password and preserves autoLogon=false', () => {
+  const xml = buildUnattendXml({
+    ...defaultConfig,
+    computerName: 'PC-ESC',
+    userName: 'Alex',
+    password: 'P@ss&<1>"ok',
+    autoLogon: false,
+  })
+  const result = parseUnattendXml(xml)
+  assert.equal(result.ok, true)
+  if (!result.ok) return
+  assert.equal(result.config.password, 'P@ss&<1>"ok')
+  assert.equal(result.config.autoLogon, false)
+})
+
+test('parseUnattendXml round-trips overlapping alias keepApps cleanly', () => {
+  const xml = buildUnattendXml({
+    ...defaultConfig,
+    computerName: 'PC-TEAMS',
+    userName: 'Alex',
+    keepApps: [...defaultConfig.keepApps, 'mSTeams', 'news'],
+  })
+  const result = parseUnattendXml(xml)
+  assert.equal(result.ok, true)
+  if (!result.ok) return
+  assert.ok(result.config.keepApps.includes('mSTeams'))
+  assert.ok(!result.config.keepApps.includes('microsoftTeams'))
+  assert.ok(result.config.keepApps.includes('news'))
+  assert.ok(!result.config.keepApps.includes('bingNews'))
+})
+
+test('parseUnattendXml sets diskMode=wipe0 for legacy DiskConfiguration XML', () => {
+  const xml = `<?xml version="1.0" encoding="utf-8"?>
+<unattend xmlns="urn:schemas-microsoft-com:unattend">
+  <settings pass="windowsPE">
+    <component name="Microsoft-Windows-Setup" processorArchitecture="amd64">
+      <DiskConfiguration>
+        <Disk>
+          <DiskID>0</DiskID>
+          <WillWipeDisk>true</WillWipeDisk>
+          <CreatePartitions>
+            <CreatePartition><Order>1</Order><Size>260</Size></CreatePartition>
+            <CreatePartition><Order>2</Order><Size>16</Size></CreatePartition>
+            <CreatePartition><Order>3</Order><Size>102400</Size></CreatePartition>
+            <CreatePartition><Order>4</Order><Extend>true</Extend></CreatePartition>
+          </CreatePartitions>
+          <ModifyPartitions>
+            <ModifyPartition><PartitionID>3</PartitionID><Letter>C</Letter><Label>Windows</Label></ModifyPartition>
+            <ModifyPartition><PartitionID>4</PartitionID><Letter>D</Letter><Label>Data</Label></ModifyPartition>
+          </ModifyPartitions>
+        </Disk>
+      </DiskConfiguration>
+    </component>
+  </settings>
+</unattend>`
+  const result = parseUnattendXml(xml)
+  assert.equal(result.ok, true)
+  if (!result.ok) return
+  assert.equal(result.config.diskMode, 'wipe0')
+  assert.equal(result.config.volumes.length, 2)
+  assert.equal(result.config.volumes[0].sizeGb, 100)
+})
