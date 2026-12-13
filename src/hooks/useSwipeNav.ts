@@ -1,10 +1,18 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
+
+export interface SwipeRoute {
+  readonly href: string
+  readonly label: string
+}
 
 const IGNORE_SELECTOR =
   'input, textarea, select, [contenteditable="true"], [role="slider"], .site-menu, .select__menu, .settings__panel'
+
+const SHOW_THRESHOLD = 18
+const COMMIT_THRESHOLD = 65
 
 function hasHorizontalScrollableAncestor(target: EventTarget | null): boolean {
   let node = target instanceof Element ? target : null
@@ -19,9 +27,9 @@ function hasHorizontalScrollableAncestor(target: EventTarget | null): boolean {
   return false
 }
 
-function resolveTabIndex(pathname: string, routes: readonly string[]): number {
+function resolveTabIndex(pathname: string, routes: readonly SwipeRoute[]): number {
   for (let i = 0; i < routes.length; i++) {
-    const href = routes[i]
+    const { href } = routes[i]
     if (href === '/') {
       if (pathname === '/') return i
     } else if (pathname === href || pathname.startsWith(`${href}/`)) {
@@ -31,9 +39,11 @@ function resolveTabIndex(pathname: string, routes: readonly string[]): number {
   return -1
 }
 
-export function useSwipeNav(routes: readonly string[]) {
+export function useSwipeNav(routes: readonly SwipeRoute[]) {
   const pathname = usePathname()
   const router = useRouter()
+  const indicatorRef = useRef<HTMLDivElement | null>(null)
+  const labelRef = useRef<HTMLSpanElement | null>(null)
 
   useEffect(() => {
     const currentIndex = resolveTabIndex(pathname, routes)
@@ -43,10 +53,69 @@ export function useSwipeNav(routes: readonly string[]) {
     let startX = 0
     let startY = 0
     let startTime = 0
+    let shown = false
+    let lastSide: 'left' | 'right' | null = null
+
+    const hideIndicator = () => {
+      if (!shown) return
+      shown = false
+      const el = indicatorRef.current
+      if (!el) return
+      el.classList.remove('is-dragging', 'is-ready')
+      el.style.opacity = '0'
+      const exitX = lastSide === 'left' ? -14 : 14
+      el.style.transform = `translate3d(${exitX}px, -50%, 0) scale(0.88)`
+    }
+
+    const updateIndicator = (dx: number, dy: number) => {
+      const el = indicatorRef.current
+      if (!el) return
+
+      const absDx = Math.abs(dx)
+      const absDy = Math.abs(dy)
+      const nextIndex = dx < 0 ? currentIndex + 1 : currentIndex - 1
+
+      if (
+        absDx <= SHOW_THRESHOLD ||
+        nextIndex < 0 ||
+        nextIndex >= routes.length ||
+        (absDy > 0 && absDx < absDy)
+      ) {
+        hideIndicator()
+        return
+      }
+
+      const target = routes[nextIndex]
+      const side: 'left' | 'right' = dx > 0 ? 'left' : 'right'
+      const progress = Math.min(1, (absDx - SHOW_THRESHOLD) / (COMMIT_THRESHOLD - SHOW_THRESHOLD))
+      const isReady = absDx >= COMMIT_THRESHOLD && absDy <= 60 && absDx >= absDy * 1.6
+
+      const opacity = 0.25 + progress * 0.75
+      const scale = 0.88 + progress * 0.12
+      const offsetX = (1 - progress) * 14 * (side === 'left' ? -1 : 1)
+
+      if (lastSide !== side) {
+        el.classList.toggle('swipe-indicator--left', side === 'left')
+        el.classList.toggle('swipe-indicator--right', side === 'right')
+        lastSide = side
+      }
+
+      const labelEl = labelRef.current
+      if (labelEl && labelEl.textContent !== target.label) {
+        labelEl.textContent = target.label
+      }
+
+      el.classList.add('is-dragging')
+      el.classList.toggle('is-ready', isReady)
+      el.style.opacity = String(opacity)
+      el.style.transform = `translate3d(${offsetX}px, -50%, 0) scale(${scale})`
+      shown = true
+    }
 
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) {
         active = false
+        hideIndicator()
         return
       }
       if (!window.matchMedia('(max-width: 720px)').matches) return
@@ -66,19 +135,26 @@ export function useSwipeNav(routes: readonly string[]) {
       if (!active) return
       if (e.touches.length !== 1) {
         active = false
+        hideIndicator()
         return
       }
       const touch = e.touches[0]
-      const dy = Math.abs(touch.clientY - startY)
-      const dx = Math.abs(touch.clientX - startX)
-      if (dy > 45 && dy > dx) {
+      const dx = touch.clientX - startX
+      const dy = touch.clientY - startY
+      const absDx = Math.abs(dx)
+      const absDy = Math.abs(dy)
+      if (absDy > 45 && absDy > absDx) {
         active = false
+        hideIndicator()
+        return
       }
+      updateIndicator(dx, dy)
     }
 
     const onTouchEnd = (e: TouchEvent) => {
       if (!active) return
       active = false
+      hideIndicator()
 
       const touch = e.changedTouches[0]
       if (!touch) return
@@ -88,17 +164,18 @@ export function useSwipeNav(routes: readonly string[]) {
 
       const dx = touch.clientX - startX
       const dy = touch.clientY - startY
-      if (Math.abs(dx) < 65) return
+      if (Math.abs(dx) < COMMIT_THRESHOLD) return
       if (Math.abs(dy) > 60) return
       if (Math.abs(dx) < Math.abs(dy) * 1.6) return
 
       const nextIndex = dx < 0 ? currentIndex + 1 : currentIndex - 1
       if (nextIndex < 0 || nextIndex >= routes.length) return
-      router.push(routes[nextIndex])
+      router.push(routes[nextIndex].href)
     }
 
     const onTouchCancel = () => {
       active = false
+      hideIndicator()
     }
 
     window.addEventListener('touchstart', onTouchStart, { passive: true })
@@ -106,10 +183,13 @@ export function useSwipeNav(routes: readonly string[]) {
     window.addEventListener('touchend', onTouchEnd, { passive: true })
     window.addEventListener('touchcancel', onTouchCancel, { passive: true })
     return () => {
+      hideIndicator()
       window.removeEventListener('touchstart', onTouchStart)
       window.removeEventListener('touchmove', onTouchMove)
       window.removeEventListener('touchend', onTouchEnd)
       window.removeEventListener('touchcancel', onTouchCancel)
     }
   }, [pathname, router, routes])
+
+  return { indicatorRef, labelRef }
 }

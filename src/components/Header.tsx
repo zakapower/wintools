@@ -1,16 +1,33 @@
 'use client'
 
-import { useEffect, useId, useLayoutEffect, useState } from 'react'
+import { type MouseEvent, useEffect, useId, useLayoutEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { BookOpen, Info, Menu, Moon, SlidersHorizontal, Sun, Wrench, X } from 'lucide-react'
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  Menu,
+  Moon,
+  SlidersHorizontal,
+  Sun,
+  Wrench,
+  X,
+} from 'lucide-react'
 import { useApp } from '@/context/AppContext'
-import { useSwipeNav } from '@/hooks/useSwipeNav'
+import { type SwipeRoute, useSwipeNav } from '@/hooks/useSwipeNav'
 import { GitHubIcon } from './GitHubIcon'
 import './Header.css'
 
 const GITHUB_URL = 'https://github.com/zakapower/wintools'
-const SWIPE_ROUTES = ['/', '/guide', '/about'] as const
+const PREFETCH_ROUTES = ['/', '/guide', '/about'] as const
+const TEXT_INPUT_SELECTOR =
+  'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]'
+
+function isTextInput(target: EventTarget | null): boolean {
+  return target instanceof Element && target.matches(TEXT_INPUT_SELECTOR)
+}
 
 export function Header() {
   const pathname = usePathname()
@@ -20,11 +37,68 @@ export function Header() {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuId = useId()
 
-  useSwipeNav(SWIPE_ROUTES)
+  const swipeRoutes = useMemo<readonly SwipeRoute[]>(
+    () => [
+      { href: '/', label: t('Генератор', 'Generator') },
+      { href: '/guide', label: t('Инструкция', 'Guide') },
+      { href: '/about', label: t('О проекте', 'About') },
+    ],
+    [t],
+  )
+
+  const { indicatorRef, labelRef } = useSwipeNav(swipeRoutes)
 
   useEffect(() => {
-    for (const href of SWIPE_ROUTES) router.prefetch(href)
+    for (const href of PREFETCH_ROUTES) router.prefetch(href)
   }, [router])
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 720px)')
+    let timer: ReturnType<typeof setTimeout> | null = null
+
+    const clearTimer = () => {
+      if (timer !== null) {
+        clearTimeout(timer)
+        timer = null
+      }
+    }
+
+    const onFocusIn = (e: FocusEvent) => {
+      if (!mq.matches) return
+      if (isTextInput(e.target)) {
+        clearTimer()
+        document.documentElement.classList.add('kb-open')
+      }
+    }
+
+    const onFocusOut = () => {
+      clearTimer()
+      timer = setTimeout(() => {
+        timer = null
+        if (!isTextInput(document.activeElement)) {
+          document.documentElement.classList.remove('kb-open')
+        }
+      }, 50)
+    }
+
+    const onMqChange = (e: MediaQueryListEvent) => {
+      if (!e.matches) {
+        clearTimer()
+        document.documentElement.classList.remove('kb-open')
+      }
+    }
+
+    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('focusout', onFocusOut)
+    mq.addEventListener('change', onMqChange)
+    return () => {
+      clearTimer()
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('focusout', onFocusOut)
+      mq.removeEventListener('change', onMqChange)
+      document.documentElement.classList.remove('kb-open')
+    }
+  }, [])
 
   useLayoutEffect(() => {
     const id = requestAnimationFrame(() => setThemeReady(true))
@@ -39,6 +113,20 @@ export function Header() {
 
   function navClass(href: string, end = false) {
     return isNavActive(href, end) ? 'active' : undefined
+  }
+
+  function handleNavClick(href: string) {
+    return (e: MouseEvent<HTMLAnchorElement>) => {
+      if (pathname === href) {
+        e.preventDefault()
+        window.scrollTo({
+          top: 0,
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            ? 'auto'
+            : 'smooth',
+        })
+      }
+    }
   }
 
   useEffect(() => {
@@ -120,6 +208,7 @@ export function Header() {
               href="/"
               className={navClass('/', true)}
               aria-current={isNavActive('/', true) ? 'page' : undefined}
+              onClick={handleNavClick('/')}
             >
               <SlidersHorizontal className="site-nav__icon" strokeWidth={2} aria-hidden />
               <span className="site-nav__label">{t('Генератор', 'Generator')}</span>
@@ -128,6 +217,7 @@ export function Header() {
               href="/guide"
               className={navClass('/guide')}
               aria-current={isNavActive('/guide') ? 'page' : undefined}
+              onClick={handleNavClick('/guide')}
             >
               <BookOpen className="site-nav__icon" strokeWidth={2} aria-hidden />
               <span className="site-nav__label">{t('Инструкция', 'Guide')}</span>
@@ -136,6 +226,7 @@ export function Header() {
               href="/about"
               className={navClass('/about')}
               aria-current={isNavActive('/about') ? 'page' : undefined}
+              onClick={handleNavClick('/about')}
             >
               <Info className="site-nav__icon" strokeWidth={2} aria-hidden />
               <span className="site-nav__label">{t('О проекте', 'About')}</span>
@@ -215,6 +306,22 @@ export function Header() {
           onClick={() => setMenuOpen(false)}
         />
       )}
+
+      <div ref={indicatorRef} className="swipe-indicator" aria-hidden="true">
+        <ChevronLeft
+          className="swipe-indicator__icon swipe-indicator__icon--left"
+          size={16}
+          strokeWidth={2.25}
+          aria-hidden
+        />
+        <span ref={labelRef} className="swipe-indicator__label" />
+        <ChevronRight
+          className="swipe-indicator__icon swipe-indicator__icon--right"
+          size={16}
+          strokeWidth={2.25}
+          aria-hidden
+        />
+      </div>
     </header>
   )
 }

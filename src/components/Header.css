@@ -230,7 +230,8 @@
 }
 
 .site-menu__backdrop,
-.site-menu {
+.site-menu,
+.swipe-indicator {
   display: none;
 }
 
@@ -354,6 +355,91 @@
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border-top: 1px solid var(--line);
+    transition:
+      transform 0.2s ease,
+      opacity 0.2s ease;
+  }
+
+  html.kb-open .site-nav {
+    transform: translateY(100%);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .swipe-indicator {
+    position: fixed;
+    top: 50%;
+    left: max(0.75rem, env(safe-area-inset-left, 0px));
+    z-index: 60;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.5rem 0.8rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: var(--ink);
+    font-size: 0.82rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.14);
+    opacity: 0;
+    transform: translate3d(0, -50%, 0) scale(0.88);
+    pointer-events: none;
+    will-change: transform, opacity;
+    transition:
+      opacity 0.16s ease,
+      transform 0.16s ease,
+      color 0.15s ease,
+      border-color 0.15s ease,
+      background-color 0.15s ease;
+  }
+
+  .swipe-indicator.is-dragging {
+    transition:
+      color 0.15s ease,
+      border-color 0.15s ease,
+      background-color 0.15s ease;
+  }
+
+  .swipe-indicator--left {
+    left: max(0.75rem, env(safe-area-inset-left, 0px));
+    right: auto;
+  }
+
+  .swipe-indicator--right {
+    right: max(0.75rem, env(safe-area-inset-right, 0px));
+    left: auto;
+  }
+
+  .swipe-indicator__icon {
+    display: none;
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    color: var(--muted);
+    transition: color 0.15s ease;
+  }
+
+  .swipe-indicator--left .swipe-indicator__icon--left {
+    display: block;
+  }
+
+  .swipe-indicator--right .swipe-indicator__icon--right {
+    display: block;
+  }
+
+  .swipe-indicator.is-ready {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+    background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  }
+
+  .swipe-indicator.is-ready .swipe-indicator__icon {
+    color: var(--accent);
   }
 
   .site-nav a {
@@ -445,7 +531,10 @@ html[data-touch='1'] .ctrl:hover {
 @media (prefers-reduced-motion: reduce) {
   .ctrl,
   .ctrl__face,
-  .site-nav a {
+  .site-nav,
+  .site-nav a,
+  .swipe-indicator,
+  .swipe-indicator__icon {
     transition: none;
   }
 }
