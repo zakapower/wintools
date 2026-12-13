@@ -2,20 +2,29 @@
 
 import { useEffect, useId, useLayoutEffect, useState } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { BookOpen, Info, Menu, Moon, SlidersHorizontal, Sun, Wrench, X } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
+import { useSwipeNav } from '@/hooks/useSwipeNav'
 import { GitHubIcon } from './GitHubIcon'
 import './Header.css'
 
 const GITHUB_URL = 'https://github.com/zakapower/wintools'
+const SWIPE_ROUTES = ['/', '/guide', '/about'] as const
 
 export function Header() {
   const pathname = usePathname()
+  const router = useRouter()
   const { lang, theme, toggleLang, toggleTheme, t } = useApp()
   const [themeReady, setThemeReady] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuId = useId()
+
+  useSwipeNav(SWIPE_ROUTES)
+
+  useEffect(() => {
+    for (const href of SWIPE_ROUTES) router.prefetch(href)
+  }, [router])
 
   useLayoutEffect(() => {
     const id = requestAnimationFrame(() => setThemeReady(true))

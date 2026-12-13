@@ -32,7 +32,13 @@ function measureHeaderOffset(): number {
   let header = 56
   if (headerEl instanceof HTMLElement) {
     const measured = headerEl.getBoundingClientRect().height
-    if (measured > 0) header = measured
+    if (measured > 0) {
+      header = measured
+      const px = `${Math.floor(measured)}px`
+      if (document.documentElement.style.getPropertyValue('--header-h') !== px) {
+        document.documentElement.style.setProperty('--header-h', px)
+      }
+    }
   } else {
     const headerRaw = getComputedStyle(document.documentElement)
       .getPropertyValue('--header-h')
