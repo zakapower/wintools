@@ -3,6 +3,7 @@ import { ALL_KEEP_APPS, defaultConfig } from './defaults.ts'
 import { INSTALL_APP_CATALOG } from './installApps.ts'
 import type { Edition, KeepAppId, UnattendConfig } from './types.ts'
 import { parseVolumesMarker } from './peDiskScript.ts'
+import { GENERIC_KEY_TO_EDITION } from './unattendShared.ts'
 
 const SUPPORTED_COMPONENTS = new Set([
   'Microsoft-Windows-International-Core-WinPE',
@@ -11,12 +12,6 @@ const SUPPORTED_COMPONENTS = new Set([
   'Microsoft-Windows-International-Core',
   'Microsoft-Windows-Deployment',
 ])
-
-const GENERIC_KEYS: Record<string, Edition> = {
-  'VK7JG-NPHTM-C97JM-9MPGT-3V66T': 'Pro',
-  'YTMG3-N6DKC-DKB77-7M9GH-8HVX7': 'Home',
-  'XGVPP-NMH47-7TTHJ-W3FW7-8HV2C': 'Enterprise',
-}
 
 export type ImportUnattendResult =
   | { ok: true; config: UnattendConfig }
@@ -262,8 +257,10 @@ export function parseUnattendXml(
 
   const inputLocale = textOf(trimmed, 'InputLocale')
   const keys: Array<'ru' | 'en'> = []
-  if (/0419/.test(inputLocale)) keys.push('ru')
-  if (/0409/.test(inputLocale)) keys.push('en')
+  for (const part of inputLocale.split(';')) {
+    if (/0419/.test(part) && !keys.includes('ru')) keys.push('ru')
+    else if (/0409/.test(part) && !keys.includes('en')) keys.push('en')
+  }
   if (keys.length) cfg.keyboards = keys
 
   const tz = textOf(trimmed, 'TimeZone')
@@ -282,15 +279,17 @@ export function parseUnattendXml(
     if (firstTag(productKeyTag.inner, 'Key')) {
       productKey = textOf(productKeyTag.inner, 'Key')
     } else {
-      productKey = productKeyTag.inner.replace(/<[^>]+>/g, '').trim()
+      productKey = unescapeXml(
+        productKeyTag.inner.replace(/<[^>]+>/g, '').trim(),
+      )
     }
   }
   const normalizedKey = productKey.toUpperCase()
-  if (!productKey || GENERIC_KEYS[normalizedKey]) {
+  if (!productKey || GENERIC_KEY_TO_EDITION[normalizedKey]) {
     cfg.productKeyMode = 'none'
     cfg.productKeyCustom = ''
-    if (productKey && GENERIC_KEYS[normalizedKey]) {
-      cfg.edition = GENERIC_KEYS[normalizedKey]
+    if (productKey && GENERIC_KEY_TO_EDITION[normalizedKey]) {
+      cfg.edition = GENERIC_KEY_TO_EDITION[normalizedKey]
     }
   } else {
     cfg.productKeyMode = 'custom'

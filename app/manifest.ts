@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'WinTools',
     short_name: 'WinTools',
     description:
-      'Build an autounattend.xml answer file for Windows 11 setup.',
+      'Генератор файла ответов autounattend.xml для автоматической установки Windows 11.',
     start_url: '/',
     scope: '/',
     display: 'standalone',

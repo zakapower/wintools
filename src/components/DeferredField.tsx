@@ -1,11 +1,6 @@
 'use client'
 
-import {
-  useEffect,
-  useState,
-  type InputHTMLAttributes,
-} from 'react'
-import { flushSync } from 'react-dom'
+import { useEffect, useState, type InputHTMLAttributes } from 'react'
 
 type TextProps = Omit<
   InputHTMLAttributes<HTMLInputElement>,
@@ -21,27 +16,30 @@ export function DeferredTextInput({
   value,
   onCommit,
   type = 'text',
+  onKeyDown,
   ...rest
 }: TextProps) {
-  const [local, setLocal] = useState(value)
+  const [draft, setDraft] = useState<string | null>(null)
 
   useEffect(() => {
-    setLocal(value)
+    setDraft(null)
   }, [value])
 
   function commit() {
-    if (local === value) return
-    flushSync(() => {
-      onCommit(local)
-    })
+    if (draft === null) return
+    const next = draft
+    setDraft(null)
+    if (next !== value) {
+      onCommit(next)
+    }
   }
 
   return (
     <input
       {...rest}
       type={type}
-      value={local}
-      onChange={(e) => setLocal(e.target.value)}
+      value={draft ?? value}
+      onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
@@ -49,54 +47,7 @@ export function DeferredTextInput({
           commit()
           ;(e.target as HTMLInputElement).blur()
         }
-        rest.onKeyDown?.(e)
-      }}
-    />
-  )
-}
-
-type NumberProps = Omit<
-  InputHTMLAttributes<HTMLInputElement>,
-  'value' | 'onChange' | 'onBlur' | 'type'
-> & {
-  value: number
-  onCommit: (value: number) => void
-}
-
-export function DeferredNumberInput({
-  value,
-  onCommit,
-  ...rest
-}: NumberProps) {
-  const [local, setLocal] = useState(String(value))
-
-  useEffect(() => {
-    setLocal(String(value))
-  }, [value])
-
-  function commit() {
-    const next = Number(local)
-    const committed = Number.isFinite(next) ? next : 0
-    if (committed === value && local === String(value)) return
-    flushSync(() => {
-      onCommit(committed)
-    })
-  }
-
-  return (
-    <input
-      {...rest}
-      type="number"
-      value={local}
-      onChange={(e) => setLocal(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault()
-          commit()
-          ;(e.target as HTMLInputElement).blur()
-        }
-        rest.onKeyDown?.(e)
+        onKeyDown?.(e)
       }}
     />
   )

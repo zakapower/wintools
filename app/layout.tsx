@@ -23,14 +23,44 @@ const display = Literata({
   display: 'swap',
 })
 
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, '') ||
+  'https://wintools.vercel.app'
+
+const SITE_DESCRIPTION =
+  'Генератор файла ответов autounattend.xml для автоматической установки Windows 11.'
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     default: 'WinTools',
     template: 'WinTools - %s',
   },
-  description:
-    'Build an autounattend.xml answer file for Windows 11 setup.',
+  description: SITE_DESCRIPTION,
   applicationName: 'WinTools',
+  openGraph: {
+    type: 'website',
+    locale: 'ru_RU',
+    alternateLocale: 'en_US',
+    url: '/',
+    siteName: 'WinTools',
+    title: 'WinTools — Генератор autounattend.xml для Windows 11',
+    description: SITE_DESCRIPTION,
+    images: [
+      {
+        url: '/icons/icon-512.png',
+        width: 512,
+        height: 512,
+        alt: 'WinTools',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary',
+    title: 'WinTools — Генератор autounattend.xml для Windows 11',
+    description: SITE_DESCRIPTION,
+    images: ['/icons/icon-512.png'],
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',

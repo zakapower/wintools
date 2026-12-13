@@ -5,7 +5,7 @@ export const dynamic = 'force-static'
 
 export const metadata: Metadata = {
   title: 'О проекте',
-  description: 'About WinTools - autounattend.xml generator.',
+  description: 'О проекте WinTools — генераторе autounattend.xml для Windows 11.',
 }
 
 export default function AboutPage() {

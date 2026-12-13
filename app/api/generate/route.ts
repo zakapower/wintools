@@ -3,8 +3,7 @@ import {
   buildUnattendXml,
   validateConfig,
 } from '@/lib/buildUnattendXml'
-import { defaultConfig } from '@/lib/defaults'
-import type { UnattendConfig } from '@/lib/types'
+import { sanitizeConfigPayload } from '@/lib/sanitizeConfig'
 
 export const runtime = 'nodejs'
 
@@ -16,17 +15,6 @@ function parseLang(value: unknown): 'ru' | 'en' {
 
 function isRecord(body: unknown): body is Record<string, unknown> {
   return Boolean(body) && typeof body === 'object' && !Array.isArray(body)
-}
-
-function normalizePayload(body: Record<string, unknown>): UnattendConfig {
-  return {
-    ...defaultConfig,
-    keyboards: [...defaultConfig.keyboards],
-    keepApps: [...defaultConfig.keepApps],
-    installApps: [...defaultConfig.installApps],
-    volumes: defaultConfig.volumes.map((v) => ({ ...v })),
-    ...(body as Partial<UnattendConfig>),
-  }
 }
 
 export async function POST(req: Request) {
@@ -61,7 +49,7 @@ export async function POST(req: Request) {
   }
 
   const lang = parseLang(body.lang)
-  const cfg = normalizePayload(body)
+  const cfg = sanitizeConfigPayload(body)
   const errors = validateConfig(cfg, lang)
   if (errors.length) {
     return NextResponse.json(
@@ -70,7 +58,15 @@ export async function POST(req: Request) {
     )
   }
 
-  const xml = buildUnattendXml(cfg)
+  let xml: string
+  try {
+    xml = buildUnattendXml(cfg)
+  } catch {
+    return NextResponse.json(
+      { error: 'Failed to build autounattend.xml' },
+      { status: 500 },
+    )
+  }
   return new NextResponse(xml, {
     status: 200,
     headers: {

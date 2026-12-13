@@ -11,9 +11,20 @@ import { useApp } from '@/context/AppContext'
 import { NAV_SECTIONS } from '@/lib/types'
 import './SideNav.css'
 
-const DEFAULT_SECTION_IDS = NAV_SECTIONS.map((s) => s.id)
+const SECTION_IDS = NAV_SECTIONS.map((s) => s.id)
 
-function headerOffset() {
+const SCROLL_CANCEL_KEYS = new Set([
+  'ArrowUp',
+  'ArrowDown',
+  'PageUp',
+  'PageDown',
+  'Home',
+  'End',
+  ' ',
+  'Spacebar',
+])
+
+function measureHeaderOffset(): number {
   const scope =
     document.querySelector('.generator') ?? document.documentElement
   const styles = getComputedStyle(scope)
@@ -40,12 +51,24 @@ function prefersReducedMotion() {
 }
 
 let scrollRaf = 0
+let cancelActiveSmoothScroll: (() => void) | null = null
 
-function smoothScrollTo(el: HTMLElement, duration = 720) {
+function stopSmoothScroll() {
+  if (cancelActiveSmoothScroll) {
+    cancelActiveSmoothScroll()
+    cancelActiveSmoothScroll = null
+  }
+}
+
+function smoothScrollTo(
+  el: HTMLElement,
+  offset: number,
+  duration = 720,
+) {
   const start = window.scrollY
   const target = Math.max(
     0,
-    el.getBoundingClientRect().top + window.scrollY - headerOffset(),
+    el.getBoundingClientRect().top + window.scrollY - offset,
   )
   const diff = target - start
   if (Math.abs(diff) < 1) return Promise.resolve()
@@ -55,40 +78,64 @@ function smoothScrollTo(el: HTMLElement, duration = 720) {
     return Promise.resolve()
   }
 
-  if (scrollRaf) {
-    window.cancelAnimationFrame(scrollRaf)
-    scrollRaf = 0
-    document.body.classList.remove('is-programmatic-scroll')
-  }
-
+  stopSmoothScroll()
   document.body.classList.add('is-programmatic-scroll')
 
   return new Promise<void>((resolve) => {
+    let finished = false
     const t0 = performance.now()
+
+    function cleanup() {
+      if (finished) return
+      finished = true
+      if (scrollRaf) {
+        window.cancelAnimationFrame(scrollRaf)
+        scrollRaf = 0
+      }
+      window.removeEventListener('wheel', onUserScroll)
+      window.removeEventListener('touchstart', onUserScroll)
+      window.removeEventListener('keydown', onUserKey)
+      document.body.classList.remove('is-programmatic-scroll')
+      if (cancelActiveSmoothScroll === cleanup) {
+        cancelActiveSmoothScroll = null
+      }
+      resolve()
+    }
+
+    function onUserScroll() {
+      cleanup()
+    }
+
+    function onUserKey(e: KeyboardEvent) {
+      if (SCROLL_CANCEL_KEYS.has(e.key)) {
+        cleanup()
+      }
+    }
+
+    cancelActiveSmoothScroll = cleanup
+    window.addEventListener('wheel', onUserScroll, { passive: true })
+    window.addEventListener('touchstart', onUserScroll, { passive: true })
+    window.addEventListener('keydown', onUserKey, { passive: true })
+
     function frame(now: number) {
+      if (finished) return
       const t = Math.min(1, (now - t0) / duration)
       const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
       window.scrollTo(0, start + diff * eased)
       if (t < 1) {
         scrollRaf = window.requestAnimationFrame(frame)
       } else {
-        scrollRaf = 0
-        document.body.classList.remove('is-programmatic-scroll')
-        resolve()
+        cleanup()
       }
     }
     scrollRaf = window.requestAnimationFrame(frame)
   })
 }
 
-type Props = {
-  sectionIds?: readonly string[]
-}
-
 /** Owns scroll-spy state so the heavy generator form does not re-render on scroll. */
-export function SideNav({ sectionIds = DEFAULT_SECTION_IDS }: Props) {
+export function SideNav() {
   const { lang, t } = useApp()
-  const [activeId, navigate] = useActiveSection(sectionIds)
+  const [activeId, navigate, getOffset] = useActiveSection(SECTION_IDS)
   const navRef = useRef<HTMLElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const linkRefs = useRef<Map<string, HTMLAnchorElement>>(new Map())
@@ -102,7 +149,7 @@ export function SideNav({ sectionIds = DEFAULT_SECTION_IDS }: Props) {
     if (!list || !pill || !link) return
     const listRect = list.getBoundingClientRect()
     const linkRect = link.getBoundingClientRect()
-    pill.style.transform = `translateY(${linkRect.top - listRect.top + list.scrollTop}px)`
+    pill.style.transform = `translate3d(0, ${linkRect.top - listRect.top + list.scrollTop}px, 0)`
     pill.style.height = `${linkRect.height}px`
     if (!pillReady.current) {
       pillReady.current = true
@@ -199,7 +246,7 @@ export function SideNav({ sectionIds = DEFAULT_SECTION_IDS }: Props) {
                   const el = document.getElementById(s.id)
                   if (!el) return
                   navigate(s.id)
-                  void smoothScrollTo(el)
+                  void smoothScrollTo(el, getOffset())
                 }}
               >
                 {lang === 'ru' ? s.ru : s.en}
@@ -218,6 +265,7 @@ export function useActiveSection(ids: readonly string[]) {
   const lockTarget = useRef<string | null>(null)
   const activeRef = useRef(ids[0] ?? '')
   const topsRef = useRef<Array<{ id: string; top: number }>>([])
+  const offsetRef = useRef(72)
   const raf = useRef(0)
   const trailing = useRef(0)
   const lastCommit = useRef(0)
@@ -227,7 +275,11 @@ export function useActiveSection(ids: readonly string[]) {
     if (!id) return
     const next = `#${id}`
     if (window.location.hash === next) return
-    history.replaceState(null, '', next)
+    try {
+      history.replaceState(null, '', next)
+    } catch {
+      /* ignore rate-limit / security errors (e.g. Safari) */
+    }
   }, [])
 
   const navigate = useCallback(
@@ -241,8 +293,14 @@ export function useActiveSection(ids: readonly string[]) {
     [syncHash],
   )
 
+  const getOffset = useCallback(() => offsetRef.current, [])
+
   useEffect(() => {
     if (!ids.length) return
+
+    function refreshOffset() {
+      offsetRef.current = measureHeaderOffset()
+    }
 
     function cacheTops() {
       const y = window.scrollY
@@ -262,7 +320,7 @@ export function useActiveSection(ids: readonly string[]) {
       const scrollBottom = window.scrollY + window.innerHeight
       const docHeight = document.documentElement.scrollHeight
       if (docHeight - scrollBottom < 96) return tops[tops.length - 1].id
-      const line = window.scrollY + headerOffset()
+      const line = window.scrollY + offsetRef.current
       let next = tops[0].id
       for (const { id, top } of tops) {
         if (top <= line + 1) next = id
@@ -303,26 +361,32 @@ export function useActiveSection(ids: readonly string[]) {
     }
 
     function onResize() {
+      refreshOffset()
       cacheTops()
       update(true)
     }
 
+    refreshOffset()
     cacheTops()
     update(true)
+
+    const ro = new ResizeObserver(refreshOffset)
+    const headerEl = document.querySelector('.site-header')
+    const sideNavEl = document.querySelector('.side-nav')
+    if (headerEl) ro.observe(headerEl)
+    if (sideNavEl) ro.observe(sideNavEl)
+
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('resize', onResize, { passive: true })
     return () => {
+      ro.disconnect()
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onResize)
       window.cancelAnimationFrame(raf.current)
       window.clearTimeout(trailing.current)
-      if (scrollRaf) {
-        window.cancelAnimationFrame(scrollRaf)
-        scrollRaf = 0
-        document.body.classList.remove('is-programmatic-scroll')
-      }
+      stopSmoothScroll()
     }
   }, [ids, syncHash])
 
-  return [activeId, navigate] as const
+  return [activeId, navigate, getOffset] as const
 }

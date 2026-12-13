@@ -1,20 +1,26 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { SiGithub } from '@icons-pack/react-simple-icons'
-import { Menu, Moon, Sun, Wrench, X } from 'lucide-react'
+import { BookOpen, Info, Menu, Moon, SlidersHorizontal, Sun, Wrench, X } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
+import { GitHubIcon } from './GitHubIcon'
 import './Header.css'
 
-const GITHUB_URL = 'https://github.com/zakapower'
+const GITHUB_URL = 'https://github.com/zakapower/wintools'
 
 export function Header() {
   const pathname = usePathname()
-  const { lang, theme, themeReady, toggleLang, toggleTheme, t } = useApp()
+  const { lang, theme, toggleLang, toggleTheme, t } = useApp()
+  const [themeReady, setThemeReady] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuId = useId()
+
+  useLayoutEffect(() => {
+    const id = requestAnimationFrame(() => setThemeReady(true))
+    return () => cancelAnimationFrame(id)
+  }, [])
 
   function isNavActive(href: string, end = false) {
     return end
@@ -35,10 +41,20 @@ export function Header() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMenuOpen(false)
     }
+    const mq = window.matchMedia('(min-width: 721px)')
+    const onDesktop = (e: MediaQueryListEvent) => {
+      if (e.matches) setMenuOpen(false)
+    }
+    if (mq.matches) {
+      setMenuOpen(false)
+      return
+    }
     window.addEventListener('keydown', onKey)
+    mq.addEventListener('change', onDesktop)
     document.documentElement.classList.add('menu-open')
     return () => {
       window.removeEventListener('keydown', onKey)
+      mq.removeEventListener('change', onDesktop)
       document.documentElement.classList.remove('menu-open')
     }
   }, [menuOpen])
@@ -52,13 +68,7 @@ export function Header() {
         rel="noopener noreferrer"
         aria-label="GitHub"
       >
-        <SiGithub
-          className="ctrl__icon"
-          color="currentColor"
-          size={18}
-          title=""
-          aria-hidden
-        />
+        <GitHubIcon className="ctrl__icon" size={18} />
       </a>
       <button
         type="button"
@@ -102,21 +112,24 @@ export function Header() {
               className={navClass('/', true)}
               aria-current={isNavActive('/', true) ? 'page' : undefined}
             >
-              {t('Генератор', 'Generator')}
+              <SlidersHorizontal className="site-nav__icon" strokeWidth={2} aria-hidden />
+              <span className="site-nav__label">{t('Генератор', 'Generator')}</span>
             </Link>
             <Link
               href="/guide"
               className={navClass('/guide')}
               aria-current={isNavActive('/guide') ? 'page' : undefined}
             >
-              {t('Инструкция', 'Guide')}
+              <BookOpen className="site-nav__icon" strokeWidth={2} aria-hidden />
+              <span className="site-nav__label">{t('Инструкция', 'Guide')}</span>
             </Link>
             <Link
               href="/about"
               className={navClass('/about')}
               aria-current={isNavActive('/about') ? 'page' : undefined}
             >
-              {t('О проекте', 'About')}
+              <Info className="site-nav__icon" strokeWidth={2} aria-hidden />
+              <span className="site-nav__label">{t('О проекте', 'About')}</span>
             </Link>
           </nav>
 
@@ -173,14 +186,9 @@ export function Header() {
                   href={GITHUB_URL}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => setMenuOpen(false)}
                 >
-                  <SiGithub
-                    className="site-menu__action-icon"
-                    color="currentColor"
-                    size={18}
-                    title=""
-                    aria-hidden
-                  />
+                  <GitHubIcon className="site-menu__action-icon" size={18} />
                   <span>GitHub</span>
                 </a>
               </div>
@@ -193,6 +201,7 @@ export function Header() {
         <button
           type="button"
           className="site-menu__backdrop"
+          tabIndex={-1}
           aria-label={t('Закрыть меню', 'Close menu')}
           onClick={() => setMenuOpen(false)}
         />

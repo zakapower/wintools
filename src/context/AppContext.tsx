@@ -2,10 +2,12 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -20,7 +22,6 @@ import { resolveTheme, type Theme } from '@/lib/theme'
 interface AppState {
   lang: Lang
   theme: Theme
-  themeReady: boolean
   setLang: (lang: Lang) => void
   toggleLang: () => void
   toggleTheme: () => void
@@ -59,23 +60,6 @@ function readStoredTheme(): Theme {
   }
 }
 
-function applyTheme(theme: Theme) {
-  const root = document.documentElement
-  root.classList.add('theme-switching')
-  root.dataset.theme = theme
-  try {
-    localStorage.setItem('wintool-theme', theme)
-  } catch {
-    /* ignore */
-  }
-  // Drop the class after paint so hover transitions keep working.
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      root.classList.remove('theme-switching')
-    })
-  })
-}
-
 function writeLangCookie(lang: Lang) {
   document.cookie = `${LANG_COOKIE}=${lang}; path=/; max-age=31536000; samesite=lax`
 }
@@ -83,16 +67,53 @@ function writeLangCookie(lang: Lang) {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>('ru')
   const [theme, setTheme] = useState<Theme>('dark')
-  const [themeReady, setThemeReady] = useState(false)
+  const themeRaf1 = useRef(0)
+  const themeRaf2 = useRef(0)
+
+  const cancelThemeRafs = useCallback(() => {
+    if (themeRaf1.current) {
+      cancelAnimationFrame(themeRaf1.current)
+      themeRaf1.current = 0
+    }
+    if (themeRaf2.current) {
+      cancelAnimationFrame(themeRaf2.current)
+      themeRaf2.current = 0
+    }
+  }, [])
+
+  const applyTheme = useCallback(
+    (next: Theme) => {
+      cancelThemeRafs()
+      const root = document.documentElement
+      root.classList.add('theme-switching')
+      root.dataset.theme = next
+      try {
+        localStorage.setItem('wintool-theme', next)
+      } catch {
+        /* ignore */
+      }
+      // Drop the class after paint so hover transitions keep working.
+      themeRaf1.current = requestAnimationFrame(() => {
+        themeRaf1.current = 0
+        themeRaf2.current = requestAnimationFrame(() => {
+          themeRaf2.current = 0
+          root.classList.remove('theme-switching')
+        })
+      })
+    },
+    [cancelThemeRafs],
+  )
 
   useLayoutEffect(() => {
     setLangState(readStoredLang())
     const next = readStoredTheme()
     setTheme(next)
     applyTheme(next)
-    const id = requestAnimationFrame(() => setThemeReady(true))
-    return () => cancelAnimationFrame(id)
-  }, [])
+    return () => {
+      cancelThemeRafs()
+      document.documentElement.classList.remove('theme-switching')
+    }
+  }, [applyTheme, cancelThemeRafs])
 
   useEffect(() => {
     document.documentElement.lang = lang
@@ -102,7 +123,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({
       lang,
       theme,
-      themeReady,
       setLang: (next) => {
         writeLangCookie(next)
         setLangState(next)
@@ -119,7 +139,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       t: (ru, en) => (lang === 'ru' ? ru : en),
     }),
-    [lang, theme, themeReady],
+    [lang, theme, applyTheme],
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

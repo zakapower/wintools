@@ -2,8 +2,8 @@
 
 import Link from 'next/link'
 import { BookOpen, CircleAlert, ShieldCheck, Wrench } from 'lucide-react'
-import { SiGithub } from '@icons-pack/react-simple-icons'
 import { useApp } from '@/context/AppContext'
+import { GitHubIcon } from './GitHubIcon'
 import './About.css'
 
 const GITHUB_URL = 'https://github.com/zakapower/wintools'
@@ -65,7 +65,7 @@ export function AboutView() {
           target="_blank"
           rel="noopener noreferrer"
         >
-          <SiGithub color="currentColor" size={20} title="" aria-hidden />
+          <GitHubIcon size={20} />
           <span>
             <strong>GitHub</strong>
             <em>{t('Код проекта и сообщения об ошибках', 'Project code and issue reports')}</em>

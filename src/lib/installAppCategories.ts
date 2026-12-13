@@ -1,5 +1,4 @@
 import type { InstallAppId } from './installApps.ts'
-import { INSTALL_APP_CATALOG, type InstallAppEntry } from './installApps.ts'
 
 export type InstallAppCategoryId =
   | 'all'
@@ -65,10 +64,4 @@ const BY_ID: Record<InstallAppId, InstallAppCategoryId> = {
 
 export function installAppCategory(id: InstallAppId): InstallAppCategoryId {
   return BY_ID[id]
-}
-
-export function installAppsInCategory(
-  category: InstallAppCategoryId,
-): InstallAppEntry[] {
-  return INSTALL_APP_CATALOG.filter((a) => installAppCategory(a.id) === category)
 }

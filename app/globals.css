@@ -5,6 +5,7 @@
   --max: 72rem;
   --gutter: 0.65rem;
   --header-h: calc(1.5rem + 2.35rem + 1px);
+  --bottom-nav-h: 0px;
 
   --bg: #f4f6fa;
   --wash: #dbe4f2;
@@ -72,13 +73,22 @@ html::-webkit-scrollbar {
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
   max-width: 100%;
   font-family: var(--font);
   font-size: 17px;
   line-height: 1.55;
   color: var(--ink);
-  background-color: var(--bg);
+  background:
+    radial-gradient(
+      80% 50% at 100% 0%,
+      color-mix(in srgb, var(--wash) 70%, transparent),
+      transparent 60%
+    )
+    no-repeat,
+    var(--bg);
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 button,
@@ -116,6 +126,7 @@ html.theme-switching *::after {
 
 .app-shell {
   min-height: 100vh;
+  min-height: 100dvh;
   min-width: 0;
   max-width: 100%;
   display: flex;
@@ -131,7 +142,11 @@ main {
 @media (max-width: 720px) {
   :root {
     --gutter: 0.9rem;
-    --header-h: calc(0.75rem + 2.35rem + 0.7rem + 1px + 2.45rem + 1px);
+    --bottom-nav-h: calc(3.85rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  main {
+    padding-bottom: var(--bottom-nav-h);
   }
 }
 

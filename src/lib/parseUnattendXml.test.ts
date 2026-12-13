@@ -263,3 +263,33 @@ test('parseUnattendXml sets diskMode=wipe0 for legacy DiskConfiguration XML', ()
   assert.equal(result.config.volumes.length, 2)
   assert.equal(result.config.volumes[0].sizeGb, 100)
 })
+
+test('parseUnattendXml preserves keyboard layout order on round-trip', () => {
+  const xml = buildUnattendXml({
+    ...defaultConfig,
+    computerName: 'PC-KB',
+    userName: 'Alex',
+    keyboards: ['en', 'ru'],
+  })
+  const result = parseUnattendXml(xml)
+  assert.equal(result.ok, true)
+  if (!result.ok) return
+  assert.deepEqual(result.config.keyboards, ['en', 'ru'])
+})
+
+test('parseUnattendXml unescapes XML entities in direct ProductKey tag', () => {
+  const xml = `<?xml version="1.0" encoding="utf-8"?>
+<unattend xmlns="urn:schemas-microsoft-com:unattend">
+  <settings pass="specialize">
+    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64">
+      <ComputerName>PC-KEY</ComputerName>
+      <ProductKey>AA&amp;BB-CCCCC-DDDDD-EEEEE-FFFFF</ProductKey>
+    </component>
+  </settings>
+</unattend>`
+  const result = parseUnattendXml(xml)
+  assert.equal(result.ok, true)
+  if (!result.ok) return
+  assert.equal(result.config.productKeyMode, 'custom')
+  assert.equal(result.config.productKeyCustom, 'AA&BB-CCCCC-DDDDD-EEEEE-FFFFF')
+})

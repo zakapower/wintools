@@ -193,7 +193,7 @@ export function FieldSelect({
         type="button"
         className="select__trigger"
         aria-expanded={open}
-        aria-controls={menuId}
+        aria-controls={open ? menuId : undefined}
         aria-haspopup="listbox"
         aria-label={ariaLabel}
         onClick={() => setOpen((v) => !v)}

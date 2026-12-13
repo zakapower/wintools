@@ -1,31 +1,9 @@
 import type { UnattendConfig } from './types.ts'
 import { volumesMarker } from './peDiskScript.ts'
-
-const EDITION_NAME: Record<UnattendConfig['edition'], string> = {
-  Pro: 'Windows 11 Pro',
-  Home: 'Windows 11 Home',
-  Enterprise: 'Windows 11 Enterprise',
-}
+import { EDITION_NAME, utf16LeToBase64 } from './unattendShared.ts'
 
 const CHUNK_SIZE = 180
 const MAX_RUN_PATH = 8191
-
-function utf16LeToBase64(text: string): string {
-  const bytes = new Uint8Array(text.length * 2)
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i)
-    bytes[i * 2] = code & 0xff
-    bytes[i * 2 + 1] = (code >> 8) & 0xff
-  }
-  if (typeof Buffer !== 'undefined') {
-    return Buffer.from(bytes).toString('base64')
-  }
-  let binary = ''
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]!)
-  }
-  return btoa(binary)
-}
 
 /** Full WinPE install: partition internal disk, dism apply-image, bcdboot, copy unattend, reboot. */
 export function buildPeInstallScript(cfg: UnattendConfig): string {
