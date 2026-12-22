@@ -50,9 +50,9 @@ export function useSwipeNav(routes: readonly SwipeRoute[]) {
     if (currentIndex === -1) return
 
     let active = false
+    let lockedHorizontal = false
     let startX = 0
     let startY = 0
-    let startTime = 0
     let shown = false
     let lastSide: 'left' | 'right' | null = null
 
@@ -67,20 +67,14 @@ export function useSwipeNav(routes: readonly SwipeRoute[]) {
       el.style.transform = `translate3d(${exitX}px, -50%, 0) scale(0.88)`
     }
 
-    const updateIndicator = (dx: number, dy: number) => {
+    const updateIndicator = (dx: number) => {
       const el = indicatorRef.current
       if (!el) return
 
       const absDx = Math.abs(dx)
-      const absDy = Math.abs(dy)
       const nextIndex = dx < 0 ? currentIndex + 1 : currentIndex - 1
 
-      if (
-        absDx <= SHOW_THRESHOLD ||
-        nextIndex < 0 ||
-        nextIndex >= routes.length ||
-        (absDy > 0 && absDx < absDy)
-      ) {
+      if (absDx <= SHOW_THRESHOLD || nextIndex < 0 || nextIndex >= routes.length) {
         hideIndicator()
         return
       }
@@ -88,7 +82,7 @@ export function useSwipeNav(routes: readonly SwipeRoute[]) {
       const target = routes[nextIndex]
       const side: 'left' | 'right' = dx > 0 ? 'left' : 'right'
       const progress = Math.min(1, (absDx - SHOW_THRESHOLD) / (COMMIT_THRESHOLD - SHOW_THRESHOLD))
-      const isReady = absDx >= COMMIT_THRESHOLD && absDy <= 60 && absDx >= absDy * 1.6
+      const isReady = absDx >= COMMIT_THRESHOLD
 
       const opacity = 0.25 + progress * 0.75
       const scale = 0.88 + progress * 0.12
@@ -115,6 +109,7 @@ export function useSwipeNav(routes: readonly SwipeRoute[]) {
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) {
         active = false
+        lockedHorizontal = false
         hideIndicator()
         return
       }
@@ -126,15 +121,16 @@ export function useSwipeNav(routes: readonly SwipeRoute[]) {
       if (hasHorizontalScrollableAncestor(e.target)) return
 
       active = true
+      lockedHorizontal = false
       startX = touch.clientX
       startY = touch.clientY
-      startTime = Date.now()
     }
 
     const onTouchMove = (e: TouchEvent) => {
       if (!active) return
       if (e.touches.length !== 1) {
         active = false
+        lockedHorizontal = false
         hideIndicator()
         return
       }
@@ -143,30 +139,39 @@ export function useSwipeNav(routes: readonly SwipeRoute[]) {
       const dy = touch.clientY - startY
       const absDx = Math.abs(dx)
       const absDy = Math.abs(dy)
-      if (absDy > 45 && absDy > absDx) {
-        active = false
-        hideIndicator()
-        return
+
+      if (!lockedHorizontal) {
+        if (absDy > 24 && absDy > absDx) {
+          active = false
+          hideIndicator()
+          return
+        }
+        if (absDx <= SHOW_THRESHOLD || absDy > 60 || absDx < absDy * 1.2) {
+          hideIndicator()
+          return
+        }
+        lockedHorizontal = true
       }
-      updateIndicator(dx, dy)
+
+      updateIndicator(dx)
     }
 
     const onTouchEnd = (e: TouchEvent) => {
       if (!active) return
+      const wasLocked = lockedHorizontal
       active = false
+      lockedHorizontal = false
       hideIndicator()
 
       const touch = e.changedTouches[0]
       if (!touch) return
 
-      const dt = Date.now() - startTime
-      if (dt > 600) return
-
       const dx = touch.clientX - startX
       const dy = touch.clientY - startY
-      if (Math.abs(dx) < COMMIT_THRESHOLD) return
-      if (Math.abs(dy) > 60) return
-      if (Math.abs(dx) < Math.abs(dy) * 1.6) return
+      const absDx = Math.abs(dx)
+      const absDy = Math.abs(dy)
+      if (absDx < COMMIT_THRESHOLD) return
+      if (!wasLocked && (absDy > 60 || absDx < absDy * 1.2)) return
 
       const nextIndex = dx < 0 ? currentIndex + 1 : currentIndex - 1
       if (nextIndex < 0 || nextIndex >= routes.length) return
@@ -175,6 +180,7 @@ export function useSwipeNav(routes: readonly SwipeRoute[]) {
 
     const onTouchCancel = () => {
       active = false
+      lockedHorizontal = false
       hideIndicator()
     }
 
